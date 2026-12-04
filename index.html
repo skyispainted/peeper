@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peeper</title>
+<meta name="theme-color" content="#1f2329">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <strong class="brand">Peeper</strong>
+  <nav id="tabs" class="tabs custom-scroll" hidden></nav>
+  <button id="btnNewTab" class="tab-add" title="新建标签页">+</button>
+  <button id="tabScrollBack" class="tab-scroll" title="向左滚动标签页" hidden>‹</button>
+  <button id="tabScrollNext" class="tab-scroll" title="向右滚动标签页" hidden>›</button>
+  <input id="fileInput" type="file" multiple accept=".spr,.png,.tga,.zip,.json" hidden>
+  <input id="dirInput" type="file" webkitdirectory multiple hidden>
+  <input id="frameInput" type="file" multiple accept=".png,.tga" hidden>
+</header>
+
+<main id="main" class="empty">
+  <aside class="frames">
+    <div class="panel-title">帧 <span id="frameCount"></span> <span class="tag file-tag" title="增删、排序、替换都会写进导出的文件">写入文件</span></div>
+    <div class="frame-tools">
+      <button id="btnAddFrames" title="在选中帧之后插入图片">插入图片</button>
+      <button id="btnReplace" title="用一张图片替换当前帧">替换</button>
+      <button id="btnDup" title="复制选中帧（Ctrl+D）">复制</button>
+      <button id="btnDelete" title="删除选中帧（Delete）">删除</button>
+      <button id="btnLeft" title="选中帧前移">前移</button>
+      <button id="btnRight" title="选中帧后移">后移</button>
+      <button id="btnReverse" title="反转选中帧顺序（未选则全部）">反转</button>
+      <button id="btnExportFrame" title="当前帧另存为 PNG（帧自身矩形）">帧 PNG</button>
+    </div>
+    <div class="nudge">
+      <span class="muted">选中帧位移</span>
+      <button data-dx="-1" data-dy="0" title="左移 1 像素">←</button><button data-dx="1" data-dy="0" title="右移 1 像素">→</button>
+      <button data-dx="0" data-dy="-1" title="上移 1 像素">↑</button><button data-dx="0" data-dy="1" title="下移 1 像素">↓</button>
+      <span class="muted">Alt+方向键，Shift ×10</span>
+    </div>
+    <div class="scroll-wrap">
+      <div id="frameScroll" class="scroll custom-scroll">
+        <div id="frameList" class="frame-list" tabindex="0"></div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="viewer">
+    <div class="viewer-tools">
+      <div class="toolbar-row">
+        <label>方向 <select id="dirSelect"></select></label>
+        <span class="tsep"></span>
+        <label><input id="showCenter" type="checkbox" checked> 中心点</label>
+        <label><input id="showBox" type="checkbox"> 帧边框</label>
+        <label title="在当前帧下面半透明显示上一帧，方便对比位移"><input id="onion" type="checkbox"> 洋葱皮</label>
+        <span class="tsep"></span>
+        <button id="btnUndo" title="撤销（Ctrl+Z）" disabled>撤销</button>
+        <button id="btnRedo" title="重做（Ctrl+Y）" disabled>重做</button>
+        <span class="grow"></span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div id="stage" class="stage custom-scroll"><canvas id="view"></canvas></div>
+      <div class="stage-overlay tl"><span id="status" class="status">正在加载解码器…</span></div>
+      <div class="stage-overlay tc">
+        <div class="playback-bar">
+          <div class="tgroup">
+            <button id="btnPrev" title="上一帧（←）">◀</button>
+            <button id="btnPlay" title="播放 / 暂停（空格）">▶</button>
+            <button id="btnNext" title="下一帧（→）">▶</button>
+          </div>
+          <span class="tsep"></span>
+          <label title="客户端每秒游戏循环次数（KCore.h 的 FS_GAMEFPS，当前为 18）">循环 <input id="gameFps" type="number" min="1" max="120" step="1" value="18"></label>
+          <span class="tsep"></span>
+          <label title="按精灵属性：用帧间隔和游戏循环换算出速度；自定义：自己填帧率">速度
+            <select id="fpsMode"><option value="sprite">按精灵属性</option><option value="custom">自定义</option></select>
+            <input id="fps" type="number" min="0.1" max="60" step="0.1" value="10" disabled><span id="fpsUnit">fps</span></label>
+        </div>
+      </div>
+      <div class="stage-overlay tr">
+        <div class="modes" role="tablist">
+          <button id="modeEdit" class="on" role="tab" title="显示全部面板以便编辑">编辑</button>
+          <button id="modePreview" role="tab" title="全屏播放，隐藏所有编辑面板（P）" disabled>预览</button>
+        </div>
+      </div>
+      <div class="stage-overlay bl"><span id="frameInfo" class="muted frame-info"></span></div>
+      <div class="stage-overlay br">
+        <label class="zoom-control" title="拖动缩放，或用 + / - 键；0 回到 100%">缩放
+          <button id="btnZoomOut" title="缩小（-）">−</button>
+          <span class="range-wrap">
+            <input id="zoomRange" type="range" min="-300" max="300" step="1" value="0" title="双击回到 100%">
+            <output id="zoomLabel" class="range-bubble" for="zoomRange">100%</output>
+          </span>
+          <button id="btnZoomIn" title="放大（+）">+</button>
+          <button id="btnZoom100" title="回到 100%（0）">100%</button>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <aside class="props">
+   <div class="props-head"><span class="tag file-tag">写入文件</span> 以下参数决定导出的 SPR / PNG</div>
+   <div class="scroll-wrap">
+    <div id="propsScroll" class="scroll custom-scroll">
+    <div class="panel-title">精灵属性</div>
+    <div class="grid2">
+      <label>画布宽<input id="pWidth" type="number" min="1" max="65535"></label>
+      <label>画布高<input id="pHeight" type="number" min="1" max="65535"></label>
+      <label>中心 X<input id="pCenterX" type="number" min="0" max="65535"></label>
+      <label>中心 Y<input id="pCenterY" type="number" min="0" max="65535"></label>
+      <label>方向数<input id="pDirs" type="number" min="1" max="64"></label>
+      <label title="写入 SPR 头，单位毫秒/帧；场景精灵在客户端里 ÷50 换成游戏循环数">帧间隔(ms)<input id="pInterval" type="number" min="0" max="65535"></label>
+    </div>
+    <div class="hint" id="intervalHint"></div>
+    <div class="row">
+      <label class="mode" title="勾选后在画布上点一下，把该点设为中心"><input id="pickCenter" type="checkbox"> 在画布上点选中心</label>
+    </div>
+    <div class="row">
+      <button id="btnScaleSprite" title="按比例缩放所有帧、画布宽高和中心点；应用前会显示缩放后的尺寸">缩放精灵…</button>
+    </div>
+    <div id="docInfo" class="info"></div>
+
+    <details class="palette-box">
+      <summary><span id="paletteTitle">调色板</span></summary>
+      <p class="hint">8 位精灵的颜色表，用于查看量化结果，或让换色变体沿用同一套调色板。</p>
+      <div id="palette" class="palette"></div>
+    </details>
+
+    <div class="panel-title">导出设置</div>
+    <div class="row seg" id="bppSeg">
+      <label><input type="radio" name="bpp" value="8"> 8 位</label>
+      <label><input type="radio" name="bpp" value="16"> 16 位</label>
+      <label><input type="radio" name="bpp" value="32"> 32 位</label>
+    </div>
+    <div class="hint" id="bppHint"></div>
+    <div class="opts8">
+      <label>最大颜色数 <input id="oColors" type="number" min="2" max="256" value="256"></label>
+      <label><input id="oDither" type="checkbox"> 抖动（颜色不够时）</label>
+      <label>调色板
+        <select id="oPalette">
+          <option value="prefer">原调色板能覆盖时沿用</option>
+          <option value="force">强制沿用原调色板</option>
+          <option value="new">重新生成</option>
+        </select>
+      </label>
+    </div>
+    <div class="panel-title">透明处理 <span class="muted" style="font-weight:400">画布会实时显示效果</span></div>
+    <label title="alpha 小于这个值的像素直接变成全透明，用来去掉边缘的半透明杂点、阴影残影；0 = 不处理">清除弱透明 <input id="oAlpha" type="number" min="0" max="255" value="0"> <span class="muted">0–255，0 不处理</span></label>
+    <label title="每个像素只剩全透明或不透明：alpha 低于「清除弱透明」的值（为 0 时按 128）变透明，其余变不透明。边缘会变硬、文件更小；发光、烟雾这类半透明特效不建议用"><input id="oBinary" type="checkbox"> 去掉半透明（只保留全透明 / 不透明）</label>
+    </div>
+   </div>
+   <div class="props-foot">
+    <div id="encodeInfo" class="info"></div>
+    <div class="row">
+      <span class="grow"></span>
+      <button id="btnSaveZip" title="导出 PNG 序列 + manifest.json（可被 CLI png2spr 直接读取）" disabled>导出序列帧</button>
+      <button id="btnSaveSpr" class="primary" title="按上面的参数生成 SPR 并下载（Ctrl+S）" disabled>导出 SPR</button>
+    </div>
+   </div>
+  </aside>
+
+  <div class="resizer" id="resizeLeft" title="拖动调整左栏宽度，双击复位"></div>
+  <div class="resizer right" id="resizeRight" title="拖动调整右栏宽度，双击复位"></div>
+
+  <div class="drop-hint">
+    <div>
+      <h2>拖入文件开始</h2>
+      <p>SPR 精灵，或一组 PNG/TGA（文件夹、多选、ZIP 都可以）</p>
+      <div class="drop-actions">
+        <button id="btnOpen" class="primary" title="打开 SPR、PNG/TGA 序列、ZIP 或 manifest.json（Ctrl+O）">打开文件</button>
+        <button id="btnOpenDir" title="打开一个 PNG 文件夹">打开文件夹</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="previewBar" class="preview-bar" hidden>
+  <button id="pvExit" title="返回编辑模式（Esc）">退出预览</button>
+  <button id="pvPlay" title="播放 / 暂停（空格）">❚❚</button>
+  <label>方向 <select id="pvDir"></select></label>
+  <label>速度
+    <select id="pvFpsMode"><option value="sprite">按精灵属性</option><option value="custom">自定义</option></select>
+    <input id="pvFps" type="number" min="0.1" max="60" step="0.1" disabled><span id="pvFpsUnit">fps</span></label>
+  <label>背景 <select id="pvBg">
+    <option value="checker">棋盘</option><option value="dark">深色</option><option value="light">浅色</option>
+  </select></label>
+  <span id="pvInfo" class="muted"></span>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody" class="modal-body"></div>
+    <div class="row modal-actions">
+      <span class="grow"></span>
+      <button id="modalCancel">取消</button>
+      <button id="modalOk" class="primary">导出</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+</body>
+</html>

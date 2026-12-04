@@ -1,0 +1,23 @@
+{
+  "name": "Peeper",
+  "short_name": "Peeper",
+  "description": "FS 客户端 SPR 精灵查看、编辑、转换（离线可用）",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f2329",
+  "theme_color": "#1f2329",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": { "application/x-spr": [".spr"] }
+    }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" }
+}
